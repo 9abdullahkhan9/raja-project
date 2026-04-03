@@ -1,0 +1,423 @@
+Generate Invoice
+This endpoint enables you to generate a new invoice and obtain a payment URL for completing the transaction. By providing the required parameters in your request, you can specify the invoice amount and customize various options for the payment process.
+
+post
+
+https://api.oxapay.com/v1
+/payment/invoice
+Header parameters
+merchant_api_key
+string
+Your Merchant API Key for authentication and authorization.
+
+Content-Type
+string
+Default: application/json
+Body
+
+application/json
+
+application/json
+amount
+number · decimal
+The amount for the payment. If the currency field is not filled, the amount should be specified in dollars. If the currency field is filled, the amount should correspond to the specified currency.
+
+currency
+string
+Specify the currency symbol if you want the invoice amount calculated with a specific currency. You can also generate invoices in fiat currencies.
+
+lifetime
+integer · min: 15 · max: 2880
+Set the expiration time for the payment link in minutes.
+
+Default: 60
+fee_paid_by_payer
+number · decimal · max: 1
+Specify whether the payer will cover the invoice commission. 1 indicates that the payer will pay the fee, while 0 indicates that the merchant will pay the fee.
+
+Default: Merchant setting
+Example: 1
+under_paid_coverage
+number · decimal · max: 60
+Specify the acceptable inaccuracy in payment. Determines the maximum acceptable difference between the requested and paid amount.
+
+Default: Merchant setting
+Example: 10
+to_currency
+string
+The currency symbol of the cryptocurrency you want to convert to. You can only convert paid crypto currencies to USDT.
+
+auto_withdrawal
+boolean
+1 indicates that the received currency will be sent to the address specified in your Address List on the Settings page and 0 indicates that the amount will be credited to your OxaPay balance.
+
+mixed_payment
+boolean
+Specify whether the payer can cover the remaining amount with another currency if they pay less than the invoice amount. 1 allows the user to pay the remainder with a different coin, while 0 doesn't allow it.
+
+Default: Merchant setting
+Example: true
+callback_url
+string
+The URL where payment information will be sent. Use this to receive notifications about the payment status.
+
+return_url
+string
+The URL where the payer will be redirected after a successful payment.
+
+email
+string
+Provide the payer's email address for reporting purposes.
+
+order_id
+string
+Specify a unique order ID for reference in your system.
+
+thanks_message
+string
+A thanks message that brief note displayed to the payer after a successful payment.
+
+description
+string
+Provide order details or any additional information that will be shown in different reports.
+
+sandbox
+boolean
+The sandbox field is a boolean that specifies whether the API request should operate in sandbox mode (test environment). Set it to true for testing and false for live transactions.
+
+Responses
+200
+Successful operation
+
+application/json
+
+data
+object
+message
+string
+A message containing additional information about the result of the request.
+
+
+error
+object · nullable
+An object that provides details about any errors that occurred.
+
+status
+integer
+The status of the request response. Typically provided as a numeric code (e.g., 200 for success or other codes for errors).
+
+version
+string
+The version of the API being used.
+
+400
+Bad request
+
+application/json
+post
+/payment/invoice
+
+const axios = require('axios');
+
+const url = 'https://api.oxapay.com/v1/payment/invoice';
+
+const headers = {
+  'merchant_api_key': `YOUR_MERCHANT_API_KEY`,
+  'Content-Type': 'application/json'
+};
+
+const data = {
+    amount: 100,
+    currency: "USD",
+    lifetime: 30,
+    fee_paid_by_payer: 1,
+    under_paid_coverage: 2.5,
+    to_currency: "USDT",
+    auto_withdrawal: false,
+    mixed_payment: true,
+    callback_url: "https://example.com/callback",
+    return_url: "https://example.com/success",
+    email: "customer@oxapay.com",
+    order_id: "ORD-12345",
+    thanks_message: "Thanks message",
+    description: "Order #12345",
+    sandbox: false
+};
+
+axios.post(url, data, { headers })
+  .then((response) => {
+    console.log(response.data);
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+
+200
+Successful operation
+
+
+
+Copy
+{
+  "data": {
+    "track_id": "184747701",
+    "payment_url": "http://pay.oxapay.com/12373985/184747701",
+    "expired_at": 1734546589,
+    "date": 1734510589
+  },
+  "message": "Operation completed successfully!",
+  "error": {},
+  "status": 200,
+  "version": "1.0.0"
+}
+
+
+
+Webhook
+Merchants can set up a callback_url in their merchant requests, and upon processing payments, OxaPay will send you notifications in JSON format—including the amount and status—when the payment
+ status changes to paying or paid.
+
+To receive Webhook notifications, first, you should implement a standard HTTP POST (application/json) call over an HTTPS URL to a CGI script on your server. Insert your created endpoint address in the callback_url field of merchant requests. You will receive payment updates (statuses) to this URL address.
+
+However, you will initially receive a callback with the "paying" status. You should wait for a second callback where the "status" value will be "paid". When we confirm the transaction, we are ready to manage all the risks concerning accepting real funds later. You should not be concerned about it.
+
+Merchant's callback_url must return an HTTP 200 response with content "ok" for the OxaPay API to
+consider the callback successful. The system will try to deliver a Webhook notification up to 5 times or until a successful delivery occurs, whichever happens first. If the first attempt fails, the second one is triggered after approximately 1 minute. The third one is delayed for 3 more minutes, the fourth for 30 minutes, and the last one for 3 hours.
+
+The payout Webhook is similar to the merchant Webhook. However, for withdrawals, you will receive different values for the “address” parameter in each callback.
+
+Validating Callbacks
+Merchants must validate the signature of callbacks coming from OxaPay using their MERCHANT_API_KEY to prevent fraudulent activity. Also for payout Webhooks you must validate the signature using your PAYOUT_API_KEY. OxaPay uses your MERCHANT_API_KEY as the HMAC shared secret key to generate an HMAC (sha512) signature of the raw POST data. The HMAC signature is sent as an HTTP header called HMAC. The body of the request contains the callback data in JSON format, similar to the Payment Information API response body.
+
+Testing Webhook
+For payment callback handling, you can use tools like requestcatcher.com or webhook.site to create a test callback_url and inspect the callback data sent from OxaPay. Note that OxaPay payment callbacks will not be sent to private networks (e.g., localhost).
+
+For local debugging, you can use services like ngrok.io to expose your local server to the internet and receive webhook callbacks.
+
+To utilize the payment webhook, please follow these steps:
+
+1. Create a web server and define an endpoint to handle POST requests.
+
+   - Ensure that the firewall software on your server (e.g., Cloudflare) allows incoming requests from OxaPay. You may need to whitelist OxaPay's IP addresses on your side. Please reach out to support@oxapay.com to obtain the list of IP addresses.
+
+2. Configure your server to receive POST requests at the specified endpoint URL.
+
+   - The POST request body will contain the necessary parameters sent by OxaPay in JSON format.
+
+3. Validate the HMAC signature of the request to ensure the authenticity of the callback.
+
+   - Use your API_SECRET_KEY to calculate the HMAC signature and compare it with the received HMAC header.
+
+4. Process the callback data accordingly based on the status and other parameters provided.
+
+Sample Payment IPN data
+In this section, we will provide examples of the data OxaPay send to your system at various stages of the payment process.
+
+The input transaction types are:
+invoice
+
+white_label
+
+static_address
+
+payment_link
+
+donation
+
+
+Copy
+// Paying IPN
+// Payer transferred the payment for the invoice. Awaiting blockchain network confirmation.
+{
+"track_id":"151811887", string
+"status":"Paying", string
+"type":"invoice", string
+"module_name":"OxaPay", string
+"amount":10, decimal
+"value":3.6839, decimal
+"sent_value": 3.6839, decimal
+"currency":"POL", string
+"order_id":"ORD-12345", string
+"email":"customer@oxapay.com", string
+"note":"", string
+"fee_paid_by_payer":0, boolean
+"under_paid_coverage":0, decimal
+"description":"Test Description", string
+"date":1738493900, integer
+"txs":[{
+    "status":"confirming", string
+    "tx_hash":"x", string
+    "sent_amount":10, decimal
+    "received_amount":9.85, decimal
+    "value":3.6839, decimal
+    "sent_value": 3.6839, decimal
+    "currency":"POL", string
+    "network":"Polygon Network", string
+    "sender_address": "x", string
+    "address":"x", string
+    "rate":0.36839, decimal
+    "confirmations":10, integer
+    "auto_convert_amount":0, decimal
+    "auto_convert_currency":"USDT", string
+    "date":1738494035 integer
+    }]
+}
+
+Copy
+// Paid IPN
+// Payment is confirmed by the network and has been credited to the merchant. Purchased goods/services can be safely delivered to the payer.
+{
+"track_id":"151811887", string
+"status":"Paid", string
+"type":"invoice", string
+"module_name":"OxaPay", string
+"amount":10, decimal
+"value":3.6839, decimal
+"sent_value": 3.6839, decimal
+"currency":"POL", string
+"order_id":"ORD-12345", string
+"email":"customer@oxapay.com", string
+"note":"", string
+"fee_paid_by_payer":0, boolean 
+"under_paid_coverage":0, decimal
+"description":"Test Description", string
+"date":1738493900, integer
+"txs":[{
+    "status":"confirmed", string
+    "tx_hash":"x", string
+    "sent_amount":10, decimal
+    "received_amount":9.85, decimal
+    "value":3.6839, decimal
+    "sent_value": 3.6839, decimal
+    "currency":"POL", string
+    "network":"Polygon Network", string
+    "sender_address": "x", string
+    "address":"x", string
+    "rate":0.36839, decimal
+    "confirmations":250, integer
+    "auto_convert_amount":3.62864, decimal
+    "auto_convert_currency":"USDT", string
+    "date":1738494035 integer
+    }]
+}
+Sample Payout IPN data
+In this section, we will provide examples of the data OxaPay send to your system at various stages of the payout process.
+
+The output transaction types are:
+payout
+
+
+Copy
+// Confirming IPN
+// You payout request sent and awaiting blockchain network confirmation.
+{
+"track_id":"227296189", string
+"status":"Confirming", string
+"type":"payout", string
+"tx_hash":"x", string
+"address":"x", string
+"amount":10.0, decimal
+"value":4.01, decimal
+"currency":"POL", string
+"network":"Polygon Network", string
+"description":"Order #12345", string
+"date":1738492316 integer
+}
+
+Copy
+// Confirmed IPN
+// Payout is confirmed by the network.
+{
+"track_id":"227296189", string
+"status":"Confirmed", string
+"type":"payout", string
+"tx_hash":"x", string
+"address":"x", string
+"amount":10.0, decimal
+"value":4.01, decimal
+"currency":"POL", string
+"network":"Polygon Network", string
+"description":"Order #12345", string
+"date":1738492316 integer
+}
+
+Copy
+// Failed IPN
+// Payout is Failed.
+{
+"track_id":"227652478", string
+"status":"Failed", string
+"type":"payout", string
+"tx_hash":"", string
+"address":"x", string
+"amount":10.0, decimal
+"value":4.01, decimal
+"currency":"POL", string
+"network":"Polygon Network", string
+"description":"Order #12345", string
+"date":1738492316 integer
+}
+Even if your request cannot be processed for any reason, we will still send the webhook payload.
+
+Example codes
+const http = require('http');
+const crypto = require('crypto');
+
+const server = http.createServer((req, res) => {
+    if (req.url === '/callback' && req.method === 'POST') {
+        // Validate HMAC signature
+        let postData = '';
+
+        req.on('data', chunk => {
+            postData += chunk;
+        });
+
+        req.on('end', () => {
+            // Parse the JSON data
+            let data = null;
+            try {
+                data = JSON.parse(postData);
+            } catch (error) {
+                res.statusCode = 400;
+                res.end('Invalid JSON data');
+                return;
+            }
+
+            const apiSecretKey = (data.type === 'payment') ? 'YOUR_MERCHANT_API_KEY' : 'YOUR_PAYOUT_API_KEY';
+            const hmacHeader = req.headers['hmac'];
+            const calculatedHmac = crypto
+                .createHmac('sha512', apiSecretKey)
+                .update(postData)
+                .digest('hex');
+
+            if (calculatedHmac === hmacHeader) {
+                // HMAC signature is valid
+                // Process the callback data based on the type
+                if (data.type === 'invoice') {
+                    console.log('Received payment callback:', data);
+                    // Process payment data here
+                } else if (data.type === 'payout') {
+                    console.log('Received payout callback:', data);
+                    // Process payout data here
+                }
+
+                // Return HTTP Response 200 with content "OK"
+                res.statusCode = 200;
+                res.end('OK');
+            } else {
+                // HMAC signature is not valid
+                // Handle the error accordingly
+                res.statusCode = 400;
+                res.end('Invalid HMAC signature');
+            }
+        });
+    } else {
+        // Invalid path or method
+        res.statusCode = 404;
+        res.end('Not Found');
+    }
+});
+
+server.listen(3000, () => {
+    console.log('Server listening on port 3000');
+});
